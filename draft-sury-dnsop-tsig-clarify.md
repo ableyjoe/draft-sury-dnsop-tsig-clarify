@@ -121,5 +121,5 @@ This document has no IANA actions.
 # Acknowledgments
 {:numbered="false"}
 
-TODO acknowledge.
+- Vitaly Simonovich for reporting this responsibly to BIND 9
 
