@@ -1,0 +1,263 @@
+
+
+
+
+Domain Name System Operations                                    O. Sury
+Internet-Draft                                                       ISC
+Updates: RFC8945 (if approved)                                  J. Abley
+Intended status: Standards Track                              Cloudflare
+Expires: 27 June 2027                                   24 December 2026
+
+
+       Handling Verification Failures of TSIG-Signed DNS Messages
+                  draft-sury-dnsop-tsig-clarify-latest
+
+Abstract
+
+   Transaction Signatures (TSIG) provide a standard mechanism to sign
+   DNS messages, so that the authenticity of messages can be verified by
+   the system that receives them.  This document updates RFC 8945 to
+   change the behaviour of a client that receives a response that it
+   cannot authenticate.  Such a client no longer waits for another
+   response, but instead treats the transaction as having failed.
+
+About This Document
+
+   This note is to be removed before publishing as an RFC.
+
+   The latest revision of this draft can be found at
+   https://ableyjoe.github.io/draft-sury-dnsop-tsig-clarify/draft-sury-
+   dnsop-tsig-clarify.html.  Status information for this document may be
+   found at https://datatracker.ietf.org/doc/draft-sury-dnsop-tsig-
+   clarify/.
+
+   Discussion of this document takes place on the Domain Name System
+   Operations Working Group mailing list (mailto:dnsop@ietf.org), which
+   is archived at https://mailarchive.ietf.org/arch/browse/dnsop/.
+   Subscribe at https://www.ietf.org/mailman/listinfo/dnsop/.
+
+   Source for this draft and an issue tracker can be found at
+   https://github.com/ableyjoe/draft-sury-dnsop-tsig-clarify.
+
+Status of This Memo
+
+   This Internet-Draft is submitted in full conformance with the
+   provisions of BCP 78 and BCP 79.
+
+   Internet-Drafts are working documents of the Internet Engineering
+   Task Force (IETF).  Note that other groups may also distribute
+   working documents as Internet-Drafts.  The list of current Internet-
+   Drafts is at https://datatracker.ietf.org/drafts/current/.
+
+   Internet-Drafts are draft documents valid for a maximum of six months
+   and may be updated, replaced, or obsoleted by other documents at any
+   time.  It is inappropriate to use Internet-Drafts as reference
+   material or to cite them other than as "work in progress."
+
+   This Internet-Draft will expire on 27 June 2027.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents (https://trustee.ietf.org/
+   license-info) in effect on the date of publication of this document.
+   Please review these documents carefully, as they describe your rights
+   and restrictions with respect to this document.  Code Components
+   extracted from this document must include Revised BSD License text as
+   described in Section 4.e of the Trust Legal Provisions and are
+   provided without warranty as described in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+   2.  Terminology
+   3.  Processing of Signed Responses
+   4.  Updates to RFC 8945
+   5.  Security Considerations
+   6.  IANA Considerations
+   7.  References
+     7.1.  Normative References
+     7.2.  Informative References
+   Acknowledgments
+   Authors' Addresses
+
+1.  Introduction
+
+   Transaction Signatures are specified in [RFC8945] and provide a
+   mechanism for transaction-level authentication of DNS messages using
+   shared secrets and one-way hash functions.  They can be used to
+   authenticate messages exchanged between DNS clients and servers, e.g.
+   in cases where message integrity and authorisation are important,
+   such as DNS Update [RFC2136] and the DNS Zone Transfer Protocol
+   [RFC5936].
+
+   [RFC8945] recommends that a client that receives a response that
+   fails verification continue to wait for a signed response until the
+   request times out.  This document replaces that recommendation, for
+   the reasons described in Section 3.
+
+2.  Terminology
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+   This document assumes familiarity with terminology specific to the
+   Domain Name System (DNS) as described in [RFC9499].
+
+3.  Processing of Signed Responses
+
+   The processing of a signed response by a DNS client is described in
+   Section 5.4 of [RFC8945], which includes the following in the case of
+   signed messages that fail verification:
+
+      Regardless of the RCODE, a message containing a TSIG RR that is
+      unsigned as specified in Section 5.3.2 or that fails verification
+      SHOULD NOT be considered an acceptable response, as it may have
+      been spoofed or manipulated.  Instead, the client SHOULD log an
+      error and continue to wait for a signed response until the request
+      times out.
+
+   There are basically two scenarios in which such a message can be
+   received by a client.  Either the server is misconfigured or the
+   client is under attack.
+
+   If we assume that such a response has been sent by a misconfigured
+   server, e.g. a server that doesn't have the correct TSIG keys or
+   isn't configured to use TSIG keys to sign messages to this particular
+   client, then no amount of waiting will allow the DNS communication to
+   recover, as the server will never send a correct message back.  A
+   server that is not configured to use TSIG at all might send a
+   response with no TSIG RR.  Section 5.4 of [RFC8945] requires a client
+   that expects a TSIG RR to discard such a response, but does not say
+   whether the client should continue to wait.
+
+   If we assume that such a response is malicious, then the possible
+   attacks can be categorised as on-path or off-path.
+
+   In the case of an off-path attack, the attacker has correctly guessed
+   parameters such as source port and query ID.  Continuing to wait
+   allows the attacker to continue sending responses, each of which the
+   client has to process, while the client holds state for the request.
+   In the case of an on-path attack, an attacker that is able to block
+   messages can prevent a valid response from ever reaching the client,
+   and there is even less value in waiting for one.
+
+   Waiting is useful only if a valid response arrives after one that
+   cannot be authenticated.  This document takes the view that this
+   benefit does not justify the cost of waiting in all the other cases.
+   The consequences of that choice are discussed in Section 5.
+
+4.  Updates to RFC 8945
+
+   This document changes the behaviour specified in Section 5.4 of
+   [RFC8945] for a client that expects to see a TSIG RR in a response.
+   The new behaviour applies when the client receives a response that
+   matches an outstanding request, and that response:
+
+   *  contains no TSIG RR, except where Section 5.3.1 of [RFC8945]
+      requires the client to accept a message without one;
+
+   *  contains a TSIG RR that is unsigned, as specified in Section 5.3.2
+      of [RFC8945]; or
+
+   *  contains a TSIG RR that fails verification.
+
+   The client MUST NOT consider such a response to be acceptable, MUST
+   NOT continue to wait for another response to the same request, and
+   MUST treat the transaction as having failed.  The client SHOULD log
+   an error.
+
+   This does not prevent a client from handling a TSIG error as
+   described in Sections 5.4.1 to 5.4.4 of [RFC8945], or from trying
+   again.  Any retry is a new request, and can be sent to the same
+   server or to a different one.
+
+   This document replaces the final paragraph of the introductory text
+   of Section 5.4 of [RFC8945], which is quoted in Section 3.  It also
+   replaces the recommendation in Section 10 of [RFC8945] to continue to
+   wait for a signed response until the request times out.
+
+5.  Security Considerations
+
+   A client that follows this document stops waiting as soon as it
+   receives a response that it cannot authenticate.  This limits the
+   time for which a misconfigured server or an attacker can cause the
+   client to hold state for a request, and the number of responses that
+   the client has to process for it.
+
+   The cost is that a single forged response can cause a transaction to
+   fail, where a client that continued to wait might have gone on to
+   receive a valid response.  An off-path attacker has to guess the
+   parameters that the client uses to match a response to a request,
+   such as source port and query ID.  An on-path attacker that can
+   observe requests and inject responses does not have to guess, and can
+   cause a transaction to fail even if it is not able to block the valid
+   response.
+
+   In both cases the result is a denial of service.  The change does not
+   make it easier for an attacker to have a forged response accepted,
+   since that still requires a valid Message Authentication Code (MAC).
+
+6.  IANA Considerations
+
+   This document has no IANA actions.
+
+7.  References
+
+7.1.  Normative References
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/rfc/rfc2119>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/rfc/rfc8174>.
+
+   [RFC8945]  Dupont, F., Morris, S., Vixie, P., Eastlake 3rd, D.,
+              Gudmundsson, O., and B. Wellington, "Secret Key
+              Transaction Authentication for DNS (TSIG)", STD 93,
+              RFC 8945, DOI 10.17487/RFC8945, November 2020,
+              <https://www.rfc-editor.org/rfc/rfc8945>.
+
+   [RFC9499]  Hoffman, P. and K. Fujiwara, "DNS Terminology", BCP 219,
+              RFC 9499, DOI 10.17487/RFC9499, March 2024,
+              <https://www.rfc-editor.org/rfc/rfc9499>.
+
+7.2.  Informative References
+
+   [RFC2136]  Vixie, P., Ed., Thomson, S., Rekhter, Y., and J. Bound,
+              "Dynamic Updates in the Domain Name System (DNS UPDATE)",
+              RFC 2136, DOI 10.17487/RFC2136, April 1997,
+              <https://www.rfc-editor.org/rfc/rfc2136>.
+
+   [RFC5936]  Lewis, E. and A. Hoenes, Ed., "DNS Zone Transfer Protocol
+              (AXFR)", RFC 5936, DOI 10.17487/RFC5936, June 2010,
+              <https://www.rfc-editor.org/rfc/rfc5936>.
+
+Acknowledgments
+
+   *  Vitaly Simonovich for reporting this responsibly to BIND 9
+
+   Claude Code (Claude Opus 5.6, Anthropic) was used to review this
+   document, to check its statements about other documents, and to
+   propose changes to the text.  The authors reviewed the final text and
+   are responsible for its content.
+
+Authors' Addresses
+
+   Ondrej Sury
+   ISC
+   Email: ondrej@isc.org
+
+
+   Joe Abley
+   Cloudflare
+   Email: jabley@cloudflare.com
