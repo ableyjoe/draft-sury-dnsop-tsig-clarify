@@ -179,3 +179,7 @@ This document has no IANA actions.
 
 - Vitaly Simonovich for reporting this responsibly to BIND 9
 
+Claude Code (Claude Opus 5.6, Anthropic) was used to review this document,
+to check its statements about other documents, and to propose changes to
+the text. The authors reviewed the final text and are responsible for
+its content.
